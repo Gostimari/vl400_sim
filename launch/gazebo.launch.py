@@ -49,6 +49,7 @@ def generate_launch_description():
     x = LaunchConfiguration('x')
     y = LaunchConfiguration('y')
     z = LaunchConfiguration('z')
+    yaw = LaunchConfiguration('yaw')
     headless = LaunchConfiguration('headless')
     fog_x = LaunchConfiguration('fog_x')
     fog_y = LaunchConfiguration('fog_y')
@@ -60,15 +61,15 @@ def generate_launch_description():
     # elevations at the spawn area, so a fixed z either buries the
     # robot inside the terrain mesh or drops it from far above.
     spawn_poses = {
-        'forest_ground-50-easy.world':   (4.0, 10.0, 4.1),
-        'forest_ground-50-medium.world': (4.0, 10.0, 4.9),
-        'forest_ground-50-hard.world':   (4.0, 10.0, 5.5),
-        'forest_ground-100-easy.world':   (4.0, 10.0, 4.1),
-        'forest_ground-100-medium.world': (4.0, 10.0, 4.9),
-        'forest_ground-100-hard.world':   (4.0, 10.0, 5.6),
-        'forest_ground-200-easy.world':   (4.0, 10.0, 4.5),
-        'forest_ground-200-medium.world': (4.0, 10.0, 5.0),
-        'forest_ground-200-hard.world':   (4.0, 9.0, 5.4),
+        'forest_ground-50-easy.world':   (0.0, 20.0, 4.1),
+        'forest_ground-50-medium.world': (0.0, 20.0, 4.9),
+        'forest_ground-50-hard.world':   (0.0, 20.0, 5.5),
+        'forest_ground-100-easy.world':   (0.0, 20.0, 4.1),
+        'forest_ground-100-medium.world': (0.0, 20.0, 4.9),
+        'forest_ground-100-hard.world':   (0.0, 20.0, 5.6),
+        'forest_ground-200-easy.world':   (0.0, 20.0, 4.5),
+        'forest_ground-200-medium.world': (0.0, 20.0, 5.0),
+        'forest_ground-200-hard.world':   (0.0, 20.0, 5.4),
     }
 
     robot_description = ParameterValue(
@@ -110,7 +111,7 @@ def generate_launch_description():
         world_path = world.perform(context)
         user_x, user_y, user_z = (
             x.perform(context), y.perform(context), z.perform(context))
-        if (user_x, user_y, user_z) != ('4', '10', '5'):
+        if (user_x, user_y, user_z) != ('0', '20', '5'):
             spawn_pose = (user_x, user_y, user_z)
         else:
             spawn_pose = spawn_poses.get(
@@ -118,6 +119,7 @@ def generate_launch_description():
                 (user_x, user_y, user_z))
         gpu_arg = gpu.perform(context)
         organize_arg = organize_cloud.perform(context)
+        yaw_arg = yaw.perform(context)
         urdf_out = os.path.join(tempfile.gettempdir(), 'vl400_spawn.urdf')
         with open(urdf_out, 'w') as f:
             subprocess.run(
@@ -133,6 +135,7 @@ def generate_launch_description():
                 '-x', str(spawn_pose[0]),
                 '-y', str(spawn_pose[1]),
                 '-z', str(spawn_pose[2]),
+                '-Y', str(yaw_arg),
             ],
             output='screen',
         )]
@@ -244,14 +247,36 @@ def generate_launch_description():
         if size is not None and size <= 0:
             raise RuntimeError(f'fog_size must be positive, got: {size_arg}')
         if intensity is not None or size is not None:
-            # Defaults from the Fog Generator model.sdf.
-            rate = intensity if intensity is not None else 150.0
-            size = size if size is not None else 20.0
-            k = size / 20.0
-            req = (f'rate: {{data: {rate}}}, '
-                   f'size: {{x: {size}, y: {0.25 * size}, z: {0.5 * size}}}, '
-                   f'particle_size: {{x: {2.5 * k}, y: {2.5 * k}, '
-                   f'z: {2.5 * k}}}')
+            # The model's authored emitter size: fog_size scales it
+            # uniformly, preserving whatever orientation the model
+            # uses (the axis order is remapped by the particle
+            # renderer, so no axis is treated specially here).
+            base = [10.0, 6.0, 20.0]
+            try:
+                model_sdf = os.path.join(
+                    pkg_share, 'models', 'Fog Generator', 'model.sdf')
+                with open(model_sdf) as mf:
+                    m = re.search(r'<size>([^<]+)</size>', mf.read())
+                if m:
+                    vals = [float(v) for v in m.group(1).split()]
+                    if len(vals) == 3:
+                        base = vals
+            except OSError:
+                pass
+            k = size / base[0] if size is not None else 1.0
+            # Only send the fields the user actually asked for; a
+            # scalar None would make the whole message invalid.
+            parts = []
+            if intensity is not None:
+                parts.append(f'rate: {{data: {intensity}}}')
+            if size is not None:
+                parts.append(
+                    f'size: {{x: {base[0] * k}, y: {base[1] * k}, '
+                    f'z: {base[2] * k}}}')
+                parts.append(
+                    f'particle_size: {{x: {2.5 * k}, y: {2.5 * k}, '
+                    f'z: {2.5 * k}}}')
+            req = ', '.join(parts)
             actions.append(ExecuteProcess(
                 cmd=emitter_cmd + ['-p', req], output='screen'))
 
@@ -270,9 +295,12 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value=default_world),
         DeclareLaunchArgument('gpu', default_value='true'),
         DeclareLaunchArgument('organize_cloud', default_value='false'),
-        DeclareLaunchArgument('x', default_value='4'),
-        DeclareLaunchArgument('y', default_value='10'),
+        DeclareLaunchArgument('x', default_value='0'),
+        DeclareLaunchArgument('y', default_value='20'),
         DeclareLaunchArgument('z', default_value='5'),
+        DeclareLaunchArgument(
+            'yaw', default_value='-1.57',
+            description='Spawn yaw in radians (counterclockwise from +x)'),
         DeclareLaunchArgument('headless', default_value='false'),
         DeclareLaunchArgument(
             'fog_x', default_value='', description='Fog x (requires fog_y/fog_z)'),

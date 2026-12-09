@@ -9,7 +9,7 @@
     <link name="fog_link">
       <particle_emitter name="emitter" type="box">
         <emitting>false</emitting>
-        <size>20 5 10</size>
+        <size>10 6 20</size>
         <particle_size>2.5 2.5 2.5</particle_size>
         <lifetime>3</lifetime>
         <min_velocity>0.05</min_velocity>

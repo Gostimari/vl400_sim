@@ -127,12 +127,12 @@ Launch arguments:
 | `headless` | `false` | no GUI, offscreen rendering |
 | `gpu` | `true` | GPU-accelerated sensors (lidar/camera) |
 | `organize_cloud` | `false` | organize the VLP-16 cloud into rows (2D PointCloud2) |
-| `x` `y` `z` | `4` `10` `5` | robot spawn pose override; see below |
+| `x` `y` `z` `yaw` | `0` `20` `5` `-1.57` | robot spawn pose override; see below |
 
 The spawn pose is **automatic per world**: the launch looks up the world
 file in a per-world table (`spawn_poses` in `gazebo.launch.py`) and spawns
-the robot at a sensible height above the terrain at (4, 10). Passing
-explicit `x:=`/`y:=`/`z:=` launch arguments overrides the table.
+the robot at a sensible height above the terrain at (0, 20). Passing
+explicit `x:=`/`y:=`/`z:=`/`yaw:=` launch arguments overrides the table.
 
 To add a new world (or move the spawn point), measure the terrain height
 `h` at the desired `x, y` and add an entry with `z ≈ h + 0.35` to the
@@ -172,7 +172,7 @@ the ground (`models/Fog Generator/model.sdf`). Key emitter parameters
 
 | parameter | value | effect |
 |---|---|---|
-| `<size>` | `20 0.2 20` | emission slab: wide and 0.2 m thick (axes remapped by the particle renderer) |
+| `<size>` | `10 6 20` | emission slab: wide and 0.2 m thick (axes remapped by the particle renderer) |
 | `<rate>` | `150` | puffs per second (density) |
 | `<particle_size>` | `2.5 2.5 2.5` | puff size in m |
 | `<min/max_velocity>` | `0.05` / `0.1` | slow upward drift |
