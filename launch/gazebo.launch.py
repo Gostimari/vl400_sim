@@ -53,6 +53,8 @@ def generate_launch_description():
     fog_x = LaunchConfiguration('fog_x')
     fog_y = LaunchConfiguration('fog_y')
     fog_z = LaunchConfiguration('fog_z')
+    fog_intensity = LaunchConfiguration('fog_intensity')
+    fog_size = LaunchConfiguration('fog_size')
 
     # Per-world spawn poses. The terrains have different ground
     # elevations at the spawn area, so a fixed z either buries the
@@ -172,22 +174,14 @@ def generate_launch_description():
 
     bridge = OpaqueFunction(function=launch_bridge)
 
-    # Optional fog repositioning. The Fog Generator model included by
-    # each world sits next to the robot spawn; passing fog_x/fog_y/fog_z
-    # (all three) moves it once Gazebo is up, via the gz set_pose
-    # service. With no arguments the fog stays where the world file
-    # placed it.
-    def launch_fog_pose(context):
-        fx, fy, fz = (
-            fog_x.perform(context), fog_y.perform(context), fog_z.perform(context))
-        if not (fx and fy and fz):
-            return []
-        if not (fx.replace('.', '').replace('-', '').isdigit()
-                and fy.replace('.', '').replace('-', '').isdigit()
-                and fz.replace('.', '').replace('-', '').isdigit()):
-            raise RuntimeError(
-                'fog_x/fog_y/fog_z must all be set to numbers, '
-                f'got: ({fx}, {fy}, {fz})')
+    # Optional fog presets. The Fog Generator model included by each
+    # world sits next to the robot spawn; passing fog_x/fog_y/fog_z (all
+    # three) moves it once Gazebo is up, via the gz set_pose service.
+    # fog_intensity (emission rate, particles/s) and fog_size (the
+    # widest horizontal extent of the fog cloud, in meters) retune the
+    # emitter via its cmd topic. With no arguments the fog keeps the
+    # values from the world file.
+    def launch_fog(context):
         world_path = world.perform(context)
         world_name = 'forest_ground-100-easy'
         try:
@@ -197,24 +191,74 @@ def generate_launch_description():
                 world_name = match.group(1)
         except OSError:
             pass
-        req = (f'name: "fog_generator", '
-               f'position: {{x: {fx}, y: {fy}, z: {fz}}}, '
-               'orientation: {w: 1.0}')
-        move_fog = ExecuteProcess(
-            cmd=[
-                'gz', 'service',
-                '-s', f'/world/{world_name}/set_pose',
-                '--reqtype', 'gz.msgs.Pose',
-                '--reptype', 'gz.msgs.Boolean',
-                '--timeout', '300',
-                '--req', req,
-            ],
-            output='screen',
-        )
-        # Give Gazebo time to create the world and its services.
-        return [TimerAction(period=15.0, actions=[move_fog])]
+        emitter_cmd = [
+            'gz', 'topic',
+            '-t', '/model/fog_generator/link/fog_link/'
+                  'particle_emitter/emitter/cmd',
+            '-m', 'gz.msgs.ParticleEmitter',
+        ]
+        actions = []
 
-    fog_pose = OpaqueFunction(function=launch_fog_pose)
+        fx, fy, fz = (
+            fog_x.perform(context), fog_y.perform(context), fog_z.perform(context))
+        if fx and fy and fz:
+            if not (fx.replace('.', '').replace('-', '').isdigit()
+                    and fy.replace('.', '').replace('-', '').isdigit()
+                    and fz.replace('.', '').replace('-', '').isdigit()):
+                raise RuntimeError(
+                    'fog_x/fog_y/fog_z must all be set to numbers, '
+                    f'got: ({fx}, {fy}, {fz})')
+            actions.append(ExecuteProcess(
+                cmd=[
+                    'gz', 'service',
+                    '-s', f'/world/{world_name}/set_pose',
+                    '--reqtype', 'gz.msgs.Pose',
+                    '--reptype', 'gz.msgs.Boolean',
+                    '--timeout', '300',
+                    '--req', (f'name: "fog_generator", '
+                              f'position: {{x: {fx}, y: {fy}, z: {fz}}}, '
+                              'orientation: {w: 1.0}'),
+                ],
+                output='screen',
+            ))
+        elif fx or fy or fz:
+            raise RuntimeError(
+                'fog_x/fog_y/fog_z must be set together, got: '
+                f'({fx}, {fy}, {fz})')
+
+        # The emitter box axis order is remapped by the particle
+        # renderer (depth, vertical, width), so the three axes are
+        # scaled proportionally to the original 20 5 10 box to keep
+        # the fog flat and horizontal at any size. The particle size
+        # and emission rate scale with the cloud so the density
+        # stays consistent.
+        intensity_arg = fog_intensity.perform(context)
+        size_arg = fog_size.perform(context)
+        try:
+            intensity = float(intensity_arg) if intensity_arg else None
+            size = float(size_arg) if size_arg else None
+        except ValueError:
+            raise RuntimeError(
+                'fog_intensity and fog_size must be numbers, got: '
+                f'({intensity_arg}, {size_arg})')
+        if size is not None and size <= 0:
+            raise RuntimeError(f'fog_size must be positive, got: {size_arg}')
+        if intensity is not None or size is not None:
+            # Defaults from the Fog Generator model.sdf.
+            rate = intensity if intensity is not None else 150.0
+            size = size if size is not None else 20.0
+            k = size / 20.0
+            req = (f'rate: {{data: {rate}}}, '
+                   f'size: {{x: {size}, y: {0.25 * size}, z: {0.5 * size}}}, '
+                   f'particle_size: {{x: {2.5 * k}, y: {2.5 * k}, '
+                   f'z: {2.5 * k}}}')
+            actions.append(ExecuteProcess(
+                cmd=emitter_cmd + ['-p', req], output='screen'))
+
+        # Give Gazebo time to create the world and its topics.
+        return [TimerAction(period=15.0, actions=actions)]
+
+    fog_preset = OpaqueFunction(function=launch_fog)
 
     magnetometer = Node(
         package='vl400_sim',
@@ -236,10 +280,18 @@ def generate_launch_description():
             'fog_y', default_value='', description='Fog y (requires fog_x/fog_z)'),
         DeclareLaunchArgument(
             'fog_z', default_value='', description='Fog z (requires fog_x/fog_y)'),
+        DeclareLaunchArgument(
+            'fog_intensity', default_value='',
+            description='Fog emission rate in particles/s '
+                        '(model default: 150)'),
+        DeclareLaunchArgument(
+            'fog_size', default_value='',
+            description='Fog cloud extent in meters, widest horizontal '
+                        'axis (model default: 20)'),
         robot_state_publisher,
         gz_sim,
         spawn,
         bridge,
-        fog_pose,
+        fog_preset,
         magnetometer,
     ])

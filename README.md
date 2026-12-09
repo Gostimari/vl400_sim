@@ -213,6 +213,24 @@ The default position is defined by the `<include><pose>` of the Fog
 Generator in each `.world` file; without `fog_x/fog_y/fog_z` the fog
 stays there.
 
+Two more launch arguments retune the fog itself (applied ~15 s after
+start, via the emitter command topic; empty by default, which keeps the
+values from the model):
+
+- `fog_intensity` — emission rate in particles/s (model default: 150)
+- `fog_size` — cloud extent in meters along the widest horizontal axis
+  (model default: 20); the box stays flat and hugging the ground at any
+  size, and particle size scales with it
+
+```bash
+# Light Smoke
+ros2 launch vl400_sim gazebo.launch.py fog_intensity:=80 fog_size:=12
+# Model default
+ros2 launch vl400_sim gazebo.launch.py fog_intensity:=150 fog_size:=20
+# Dense Smoke
+ros2 launch vl400_sim gazebo.launch.py fog_intensity:=300 fog_size:=35
+```
+
 ## ROS topics
 
 Bridged from Gazebo (`config/bridge.yaml`):
