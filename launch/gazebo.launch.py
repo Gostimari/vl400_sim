@@ -63,13 +63,13 @@ def generate_launch_description():
     spawn_poses = {
         'forest_ground-50-easy.world':   (0.0, 20.0, 4.1),
         'forest_ground-50-medium.world': (0.0, 20.0, 4.9),
-        'forest_ground-50-hard.world':   (0.0, 20.0, 5.5),
+        'forest_ground-50-hard.world':   (0.0, 20.0, 5.6),
         'forest_ground-100-easy.world':   (0.0, 20.0, 4.1),
         'forest_ground-100-medium.world': (0.0, 20.0, 4.9),
         'forest_ground-100-hard.world':   (0.0, 20.0, 5.6),
-        'forest_ground-200-easy.world':   (0.0, 20.0, 4.5),
-        'forest_ground-200-medium.world': (0.0, 20.0, 5.0),
-        'forest_ground-200-hard.world':   (0.0, 20.0, 5.4),
+        'forest_ground-200-easy.world':   (0.0, 40.0, 4.6),
+        'forest_ground-200-medium.world': (0.0, 40.0, 5.1),
+        'forest_ground-200-hard.world':   (0.0, 40.0, 5.7),
     }
 
     robot_description = ParameterValue(
@@ -111,12 +111,12 @@ def generate_launch_description():
         world_path = world.perform(context)
         user_x, user_y, user_z = (
             x.perform(context), y.perform(context), z.perform(context))
-        if (user_x, user_y, user_z) != ('0', '20', '5'):
-            spawn_pose = (user_x, user_y, user_z)
-        else:
+        if (user_x, user_y, user_z) == ('', '', ''):
             spawn_pose = spawn_poses.get(
                 os.path.basename(world_path),
                 (user_x, user_y, user_z))
+        else:
+            spawn_pose = (user_x, user_y, user_z)
         gpu_arg = gpu.perform(context)
         organize_arg = organize_cloud.perform(context)
         yaw_arg = yaw.perform(context)
@@ -295,9 +295,9 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value=default_world),
         DeclareLaunchArgument('gpu', default_value='true'),
         DeclareLaunchArgument('organize_cloud', default_value='false'),
-        DeclareLaunchArgument('x', default_value='0'),
-        DeclareLaunchArgument('y', default_value='20'),
-        DeclareLaunchArgument('z', default_value='5'),
+        DeclareLaunchArgument('x', default_value=''),
+        DeclareLaunchArgument('y', default_value=''),
+        DeclareLaunchArgument('z', default_value=''),
         DeclareLaunchArgument(
             'yaw', default_value='-1.57',
             description='Spawn yaw in radians (counterclockwise from +x)'),
